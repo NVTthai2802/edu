@@ -3,7 +3,7 @@ import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 
 from app.core.rate_limit import close_redis
-from app.db.seed import seed_phase0
+from app.db.seed import seed_phase0, seed_phase1
 from app.db.session import close_engine, get_session_factory
 from app.main import app
 
@@ -12,7 +12,8 @@ from app.main import app
 async def seed_database_once():
     factory = get_session_factory()
     async with factory() as session:
-        await seed_phase0(session)
+        ctx0 = await seed_phase0(session)
+        await seed_phase1(session, ctx0)
     yield
     await close_redis()
     await close_engine()

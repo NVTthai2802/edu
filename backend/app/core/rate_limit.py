@@ -1,5 +1,6 @@
-import time
+import asyncio
 from collections import defaultdict, deque
+import time
 from typing import Callable
 
 from fastapi import Depends, HTTPException, Request, status
@@ -8,25 +9,39 @@ from redis.asyncio import Redis
 from app.core.config import get_settings
 
 _redis_client: Redis | None = None
+_redis_loop_id: int | None = None
 _memory_windows: dict[str, deque[float]] = defaultdict(deque)
 
 
 async def get_redis() -> Redis | None:
-    global _redis_client
+    global _redis_client, _redis_loop_id
     settings = get_settings()
+    try:
+        current_loop_id = id(asyncio.get_running_loop())
+    except RuntimeError:
+        current_loop_id = None
+
+    if _redis_client is not None and _redis_loop_id != current_loop_id:
+        _redis_client = None
+
     if _redis_client is None:
         try:
             _redis_client = Redis.from_url(settings.redis_url, decode_responses=True)
+            _redis_loop_id = current_loop_id
         except Exception:
             return None
     return _redis_client
 
 
 async def close_redis() -> None:
-    global _redis_client
+    global _redis_client, _redis_loop_id
     if _redis_client is not None:
-        await _redis_client.aclose()
+        try:
+            await _redis_client.aclose()
+        except Exception:
+            pass
         _redis_client = None
+        _redis_loop_id = None
 
 
 async def check_rate_limit(key: str, limit: int, window_seconds: int) -> None:

@@ -4,12 +4,17 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Award,
+  BarChart3,
+  Bell,
   BookOpen,
   Building2,
   Calendar,
   Camera,
   CheckSquare,
   ClipboardList,
+  Cpu,
+  FileCheck,
   FileText,
   GraduationCap,
   HeartPulse,
@@ -22,6 +27,7 @@ import {
   ShieldCheck,
   ShoppingBag,
   Sparkles,
+  Star,
   Users,
   Utensils,
   X,
@@ -46,24 +52,39 @@ const ADMIN_NAV: NavItem[] = [
   { href: "/admin/staff", label: "Cán bộ & NV (Mod 3)", icon: Building2, permission: "staff:read" },
   { href: "/admin/parents", label: "Phụ huynh (Mod 4)", icon: Users, permission: "parents:read" },
   { href: "/admin/classes", label: "Năm học & Lớp (Mod 5)", icon: BookOpen, permission: "classes:read" },
+  { href: "/admin/curriculum", label: "Khung SGK & Bài tập (Mod 6)", icon: Sparkles, permission: "curriculum:read" },
+  { href: "/admin/lesson-plans", label: "Duyệt Giáo án (Mod 26)", icon: FileCheck, permission: "lesson_plans:read" },
+  { href: "/admin/timetables", label: "Thời khóa biểu (Mod 11)", icon: Calendar, permission: "timetable:read" },
+  { href: "/admin/notifications", label: "Thông báo (Mod 15)", icon: Bell, permission: "notifications:broadcast" },
+  { href: "/admin/reports", label: "Báo cáo & Cảnh báo (Mod 24)", icon: BarChart3, permission: "reports:read" },
+  { href: "/admin/ai-quota", label: "Quota & Cache AI", icon: Cpu, permission: "ai:admin" },
   { href: "/admin/roles", label: "Phân quyền & Audit", icon: ShieldCheck, permission: "rbac:manage" },
   { href: "/admin/ai-lab", label: "AI Lab (ONNX/MediaPipe)", icon: Camera },
 ];
 
 const TEACHER_NAV: NavItem[] = [
   { href: "/teacher", label: "Bàn làm việc GV", icon: Home },
-  { href: "/admin/students", label: "Học sinh lớp", icon: GraduationCap, permission: "students:read" },
-  { href: "/admin/ai-lab", label: "Thử nghiệm AI Lai", icon: Sparkles },
+  { href: "/teacher/attendance", label: "Điểm danh & Suất ăn (Mod 13)", icon: CheckSquare, permission: "attendance:read" },
+  { href: "/teacher/behavior", label: "Khen thưởng & Sao (Mod 14)", icon: Star, permission: "behavior:read" },
+  { href: "/teacher/gradebook", label: "Sổ điểm Thông tư 27 (Mod 23)", icon: ClipboardList, permission: "grades:read" },
+  { href: "/teacher/study-plans", label: "Kế hoạch AI BKT (Mod 24)", icon: Sparkles, permission: "study_plans:read" },
+  { href: "/teacher/lesson-plans", label: "Giáo án CV 2345 (Mod 26)", icon: FileText, permission: "lesson_plans:read" },
+  { href: "/teacher/curriculum", label: "SGK & Giao bài (Mod 6)", icon: BookOpen, permission: "curriculum:read" },
+  { href: "/teacher/timetable", label: "Thời khóa biểu (Mod 11)", icon: Calendar, permission: "timetable:read" },
 ];
 
 const PARENT_NAV: NavItem[] = [
-  { href: "/parent", label: "Tổng quan Phụ huynh", icon: Home },
+  { href: "/parent", label: "Tổng quan & Bản tin 30s", icon: Home },
+  { href: "/parent/progress", label: "Học tập, Sổ điểm & Plan BKT", icon: BarChart3 },
+  { href: "/parent/attendance", label: "Điểm danh & Xin nghỉ phép", icon: CheckSquare },
   { href: "/parent/settings", label: "PIN Kid Mode & Camera", icon: Lock },
 ];
 
 const STUDENT_NAV: NavItem[] = [
-  { href: "/student", label: "Góc học tập của bé", icon: Sparkles },
-  { href: "/student/ai-camera", label: "Học qua Camera AI", icon: Camera },
+  { href: "/student", label: "Bài học của bé", icon: Sparkles },
+  { href: "/student/ai-camera", label: "Luyện Camera AI (0đ)", icon: Camera },
+  { href: "/student/badges", label: "Sao & Huy hiệu", icon: Award },
+  { href: "/student/schedule", label: "Thời khóa biểu lớp", icon: Calendar },
 ];
 
 const ROLE_LABELS: Record<string, string> = {
@@ -140,12 +161,7 @@ export function RoleShell({
 
   return (
     <div className={`min-h-screen ${isKid ? "bg-sky-50/70" : "bg-slate-50"}`}>
-      {/* Top Bar */}
-      <header
-        className={`sticky top-0 z-30 border-b ${
-          isKid ? "border-sky-200 bg-white/95" : "border-slate-200 bg-white/95"
-        } backdrop-blur`}
-      >
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
           <div className="flex items-center gap-3">
             <button
@@ -206,10 +222,9 @@ export function RoleShell({
       </header>
 
       <div className="mx-auto flex max-w-7xl gap-6 px-4 py-6 sm:px-6">
-        {/* Sidebar */}
         <aside
           className={`${
-            sidebarOpen ? "fixed inset-y-16 left-0 z-40 block w-64 bg-white p-4 shadow-lg" : "hidden"
+            sidebarOpen ? "fixed inset-y-16 left-0 z-40 block w-64 overflow-y-auto bg-white p-4 shadow-lg" : "hidden"
           } lg:static lg:block lg:w-64 lg:shrink-0`}
         >
           <nav className="space-y-1">
@@ -235,15 +250,8 @@ export function RoleShell({
               );
             })}
           </nav>
-
-          {/* Placeholder icons reference so Wave 1-3 icons are ready */}
-          <div className="mt-6 rounded-xl border border-slate-200 bg-white p-3.5 text-xs text-slate-600">
-            <p className="font-semibold text-slate-800">Lộ trình 24 Module</p>
-            <p className="mt-1">Đợt 0: Nền móng IAM + Mod 1–5 + Lõi AI đã sẵn sàng.</p>
-          </div>
         </aside>
 
-        {/* Main Content */}
         <main className="min-w-0 flex-1">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
             <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">{title}</h1>
@@ -252,7 +260,6 @@ export function RoleShell({
         </main>
       </div>
 
-      {/* Kid Mode PIN Exit Modal */}
       <Dialog
         open={pinDialogOpen}
         onClose={() => setPinDialogOpen(false)}
@@ -282,12 +289,7 @@ export function RoleShell({
   );
 }
 
-// Keep unused icons exported or referenced cleanly in Wave 1-3 extensions
-export const MODULE_ICON_REGISTRY = {
-  Calendar,
-  CheckSquare,
-  ClipboardList,
-  FileText,
+export const FUTURE_ICON_SET = {
   HeartPulse,
   MessageSquare,
   Package,

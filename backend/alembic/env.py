@@ -13,6 +13,12 @@ from app.db.base import Base
 from app.core import audit_models as _audit_models  # noqa: F401
 from app.modules.iam import models as _iam_models  # noqa: F401
 from app.modules.organization import models as _org_models  # noqa: F401
+from app.modules.curriculum import models as _curriculum_models  # noqa: F401
+from app.modules.learning import models as _learning_models  # noqa: F401
+from app.modules.attendance_behavior import models as _att_models  # noqa: F401
+from app.modules.school_ops import timetable_models as _tt_models  # noqa: F401
+from app.modules.communication import notification_models as _notif_models  # noqa: F401
+from app.modules.ai import models as _ai_models  # noqa: F401
 
 config = context.config
 

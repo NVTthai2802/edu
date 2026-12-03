@@ -1,7 +1,6 @@
 """Idempotent database seed script for EduPrimary AI Platform (Wave 0 -> Wave 3)."""
 import asyncio
-from datetime import date
-import uuid
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,6 +8,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.rbac import PERMISSION_CATALOG, ROLE_DEFINITIONS
 from app.core.security import hash_password, hash_pin, hash_token_sha256
 from app.db.session import close_engine, get_session_factory
+from app.modules.attendance_behavior.models import AttendanceRecord, BehaviorRecord
+from app.modules.curriculum.models import (
+    Activity,
+    KnowledgeComponent,
+    LessonKCMap,
+    LessonPlan,
+    Subject,
+    Textbook,
+    TextbookLesson,
+)
 from app.modules.iam.models import (
     ParentalConsent,
     ParentProfile,
@@ -21,12 +30,14 @@ from app.modules.iam.models import (
     User,
     UserRole,
 )
+from app.modules.learning.models import Assignment, GradingScheme, StudentMastery
 from app.modules.organization.models import (
     AcademicYear,
     ClassEnrollment,
     ClassTeacherAssignment,
     SchoolClass,
 )
+from app.modules.school_ops.timetable_models import SchoolCalendarEvent, TimetableSlot
 
 
 async def seed_phase0(db: AsyncSession) -> dict:
@@ -90,7 +101,7 @@ async def seed_phase0(db: AsyncSession) -> dict:
             db.add(UserRole(user_id=user.id, role_id=role.id))
         return user
 
-    # 3. Demo Users & Staff Profiles across all roles
+    # 3. Demo Users & Staff Profiles
     staff_specs = [
         ("admin", "admin@truongtieuhoc.edu.vn", "Nguyễn Hiệu Trưởng", "admin_bgh", "BGH001", "staff", "bgh", None, "Ban Giám hiệu"),
         ("totruong", "totruong@truongtieuhoc.edu.vn", "Trần Thị Lan (Tổ trưởng)", "head_of_dept", "GV000", "teacher", "to_chuyen_mon", "Toán & Tiếng Việt", "Tổ Khối 3"),
@@ -174,7 +185,6 @@ async def seed_phase0(db: AsyncSession) -> dict:
                 )
         class_by_name[cname] = cls
 
-    # Assign subject teacher to 3A1
     gvbm = staff_by_code["GV002"]
     existing_sub = (
         await db.execute(
@@ -234,7 +244,6 @@ async def seed_phase0(db: AsyncSession) -> dict:
             )
         student_by_code[scode] = st
 
-    # 6. Demo Parent linked to HS001 & HS003 with Kid Mode PIN = 1234
     p_user = await ensure_user(
         username="phuhuynh1",
         email="phuhuynh1@truongtieuhoc.edu.vn",
@@ -287,10 +296,391 @@ async def seed_phase0(db: AsyncSession) -> dict:
     }
 
 
+async def seed_phase1(db: AsyncSession, ctx0: dict) -> dict:
+    # 1. Subjects
+    subj_specs = [
+        ("TOAN", "Toán", True),
+        ("TIENG_VIET", "Tiếng Việt", True),
+        ("TIENG_ANH", "Tiếng Anh", True),
+        ("TNXH", "Tự nhiên & Xã hội", False),
+        ("DAO_DUC", "Đạo đức", False),
+    ]
+    subj_by_code: dict[str, Subject] = {}
+    for code, name, scored in subj_specs:
+        s = (await db.execute(select(Subject).where(Subject.code == code))).scalar_one_or_none()
+        if s is None:
+            s = Subject(code=code, name=name, is_graded_with_score=scored)
+            db.add(s)
+            await db.flush()
+        subj_by_code[code] = s
+
+    # 2. Grading schemes (MOET_TT27 + CAM_FUTURE)
+    for gcode, gname, gcfg in [
+        ("MOET_TT27", "Thông tư 27/2020/TT-BGDĐT (MOET)", {"levels": ["T", "H", "C"], "scale": 10}),
+        ("CAM_FUTURE", "Cambridge Primary (Mở rộng tương lai)", {"levels": ["A*", "A", "B", "C"], "scale": 100}),
+    ]:
+        gs = (await db.execute(select(GradingScheme).where(GradingScheme.code == gcode))).scalar_one_or_none()
+        if gs is None:
+            db.add(GradingScheme(code=gcode, name=gname, config_json=gcfg, is_active=(gcode == "MOET_TT27")))
+
+    # 3. 3 Textbook Series mapped for Grade 1 & Grade 3
+    books_meta = [
+        ("kntt", "Kết nối tri thức với cuộc sống", "NXB Giáo dục Việt Nam"),
+        ("canh_dieu", "Cánh Diều", "NXB ĐHSP & VEPIC"),
+        ("chan_troi", "Chân trời sáng tạo", "NXB Giáo dục Việt Nam"),
+    ]
+    kntt_toan_3 = None
+    kntt_tv_3 = None
+    for bcode, btitle, pub in books_meta:
+        for grade in (1, 3):
+            for scode in ("TOAN", "TIENG_VIET"):
+                subj = subj_by_code[scode]
+                tb = (
+                    await db.execute(
+                        select(Textbook).where(
+                            Textbook.code == bcode,
+                            Textbook.grade_level == grade,
+                            Textbook.subject_id == subj.id,
+                        )
+                    )
+                ).scalar_one_or_none()
+                if tb is None:
+                    tb = Textbook(
+                        code=bcode,
+                        title=f"{subj.name} {grade} ({btitle})",
+                        publisher=pub,
+                        grade_level=grade,
+                        subject_id=subj.id,
+                    )
+                    db.add(tb)
+                    await db.flush()
+                if bcode == "kntt" and grade == 3 and scode == "TOAN":
+                    kntt_toan_3 = tb
+                if bcode == "kntt" and grade == 3 and scode == "TIENG_VIET":
+                    kntt_tv_3 = tb
+
+    # 4. Knowledge Components (YCCĐ CT GDPT 2018)
+    kc_specs = [
+        ("TOAN_3_ADD_SUB", "TOAN", 3, "Cộng, trừ có nhớ trong phạm vi 1000"),
+        ("TOAN_3_MUL_6", "TOAN", 3, "Bảng nhân 6 và chia hết, chia có dư"),
+        ("TOAN_3_GEOMETRY", "TOAN", 3, "Nhận biết hình học phẳng & góc vuông"),
+        ("TOAN_1_COUNT_10", "TOAN", 1, "Đếm số và phép cộng trong phạm vi 10"),
+        ("TV_3_READING", "TIENG_VIET", 3, "Đọc hiểu và đọc thành tiếng đoạn văn ngắn"),
+        ("TV_3_SPELLING", "TIENG_VIET", 3, "Phân biệt chính tả (dấu hỏi/ngã, s/x)"),
+    ]
+    kc_by_code: dict[str, KnowledgeComponent] = {}
+    for kcode, scode, grade, title in kc_specs:
+        kc = (await db.execute(select(KnowledgeComponent).where(KnowledgeComponent.code == kcode))).scalar_one_or_none()
+        if kc is None:
+            kc = KnowledgeComponent(
+                subject_id=subj_by_code[scode].id,
+                grade_level=grade,
+                code=kcode,
+                title=title,
+                description=f"YCCĐ Chương trình GDPT 2018 — {title}",
+            )
+            db.add(kc)
+            await db.flush()
+        kc_by_code[kcode] = kc
+
+    # 5. KNTT Grade 3 Sample Lessons
+    lesson_math = None
+    lesson_tv = None
+    if kntt_toan_3:
+        lesson_math = (
+            await db.execute(
+                select(TextbookLesson).where(
+                    TextbookLesson.textbook_id == kntt_toan_3.id, TextbookLesson.lesson_number == 12
+                )
+            )
+        ).scalar_one_or_none()
+        if lesson_math is None:
+            lesson_math = TextbookLesson(
+                textbook_id=kntt_toan_3.id,
+                unit_number=2,
+                lesson_number=12,
+                title="Bảng nhân 6 & Phép cộng trừ có nhớ",
+                objectives_summary="Thuộc bảng nhân 6, vận dụng cộng trừ có nhớ và nhận biết hình học cơ bản.",
+            )
+            db.add(lesson_math)
+            await db.flush()
+            for kc_code in ("TOAN_3_ADD_SUB", "TOAN_3_MUL_6", "TOAN_3_GEOMETRY"):
+                db.add(LessonKCMap(textbook_lesson_id=lesson_math.id, kc_id=kc_by_code[kc_code].id))
+
+    if kntt_tv_3:
+        lesson_tv = (
+            await db.execute(
+                select(TextbookLesson).where(
+                    TextbookLesson.textbook_id == kntt_tv_3.id, TextbookLesson.lesson_number == 5
+                )
+            )
+        ).scalar_one_or_none()
+        if lesson_tv is None:
+            lesson_tv = TextbookLesson(
+                textbook_id=kntt_tv_3.id,
+                unit_number=1,
+                lesson_number=5,
+                title="Ngày khai trường — Luyện đọc & Chính tả",
+                objectives_summary="Đọc trôi chảy đoạn văn ngắn, phát âm đúng thanh hỏi/ngã.",
+            )
+            db.add(lesson_tv)
+            await db.flush()
+            for kc_code in ("TV_3_READING", "TV_3_SPELLING"):
+                db.add(LessonKCMap(textbook_lesson_id=lesson_tv.id, kc_id=kc_by_code[kc_code].id))
+
+    # 6. All 8 Interactive JSON Templates as Published Activities
+    existing_acts = (await db.execute(select(Activity))).scalars().all()
+    if not existing_acts:
+        act_specs = [
+            (
+                kc_by_code["TOAN_3_MUL_6"].id,
+                lesson_math.id if lesson_math else None,
+                "Trắc nghiệm: Bảng nhân 6",
+                "multiple_choice",
+                {
+                    "question": "Mỗi hộp có 6 bút chì màu. Hỏi 7 hộp như thế có tất cả bao nhiêu bút chì màu?",
+                    "options": [
+                        {"id": "a", "text": "42 bút chì", "is_correct": True, "error_code": "correct"},
+                        {"id": "b", "text": "36 bút chì", "is_correct": False, "error_code": "mul_table_off_by_one"},
+                        {"id": "c", "text": "48 bút chì", "is_correct": False, "error_code": "mul_table_off_by_one"},
+                        {"id": "d", "text": "13 bút chì", "is_correct": False, "error_code": "confused_add_for_mul"},
+                    ],
+                },
+            ),
+            (
+                kc_by_code["TOAN_3_ADD_SUB"].id,
+                lesson_math.id if lesson_math else None,
+                "Đặt tính từng bước: 247 + 138",
+                "math_step_solver",
+                {
+                    "expression": "247 + 138",
+                    "left": 247,
+                    "right": 138,
+                    "operator": "+",
+                    "answer": 385,
+                    "steps": [
+                        {"prompt": "Bước 1 — Hàng đơn vị: 7 + 8 bằng mấy?", "expected": 15},
+                        {"prompt": "Bước 2 — Viết 5 nhớ 1, hàng chục: 4 + 3 + 1 bằng mấy?", "expected": 8},
+                        {"prompt": "Bước 3 — Kết quả cuối cùng 247 + 138 =", "expected": 385, "error_code": "forgot_carry"},
+                    ],
+                },
+            ),
+            (
+                kc_by_code["TV_3_SPELLING"].id,
+                lesson_tv.id if lesson_tv else None,
+                "Kéo thả phân loại: Thanh Hỏi / Thanh Ngã",
+                "drag_drop_classify",
+                {
+                    "prompt": "Hãy xếp các từ sau vào đúng nhóm dấu Hỏi (?) hoặc dấu Ngã (~)",
+                    "buckets": [
+                        {"id": "hoi", "label": "Thanh Hỏi (?)"},
+                        {"id": "nga", "label": "Thanh Ngã (~)"},
+                    ],
+                    "items": [
+                        {"id": "i1", "text": "quyển vở", "bucket_id": "hoi"},
+                        {"id": "i2", "text": "ngã tư", "bucket_id": "nga"},
+                        {"id": "i3", "text": "bài giảng", "bucket_id": "hoi"},
+                        {"id": "i4", "text": "suy nghĩ", "bucket_id": "nga"},
+                    ],
+                },
+            ),
+            (
+                kc_by_code["TOAN_3_MUL_6"].id,
+                lesson_math.id if lesson_math else None,
+                "Điền số còn thiếu trong dãy đếm cách 6",
+                "fill_blank_sequence",
+                {
+                    "prompt": "Điền các số thích hợp vào dãy số đếm thêm 6:",
+                    "sequence": ["6", "12", "__", "24", "__", "36"],
+                    "answers": ["18", "30"],
+                    "error_code": "skip_counting_error",
+                },
+            ),
+            (
+                kc_by_code["TOAN_1_COUNT_10"].id,
+                lesson_math.id if lesson_math else None,
+                "Camera AI: Giơ ngón tay đếm phép tính 3 + 4",
+                "camera_hand_count",
+                {
+                    "prompt": "3 + 4 bằng mấy? Bé hãy giơ đúng số ngón tay trước Camera (hoặc bấm số)!",
+                    "target_number": 7,
+                },
+            ),
+            (
+                kc_by_code["TOAN_3_GEOMETRY"].id,
+                lesson_math.id if lesson_math else None,
+                "Camera AI AirDraw: Vẽ Hình tròn trên không",
+                "camera_air_draw",
+                {
+                    "prompt": "Dùng ngón trỏ vẽ một Hình tròn trên không hoặc trên bảng đen rồi bấm chấm ONNX!",
+                    "model_key": "shape",
+                    "target_label": "Hinh tron",
+                    "display_label": "Hình tròn",
+                },
+            ),
+            (
+                kc_by_code["TV_3_READING"].id,
+                lesson_tv.id if lesson_tv else None,
+                "Luyện đọc thành tiếng: Buổi sáng em đi học",
+                "reading_aloud",
+                {
+                    "prompt": "Bé hãy bấm micro và đọc to rõ câu sau:",
+                    "reference_text": "Buổi sáng em đi học cùng các bạn trong lớp rất vui vẻ",
+                },
+            ),
+            (
+                kc_by_code["TOAN_3_ADD_SUB"].id,
+                lesson_math.id if lesson_math else None,
+                "Chụp vở bài tập đặt tính: 47 + 28",
+                "notebook_snapshot",
+                {
+                    "prompt": "Em hãy làm phép tính 47 + 28 ra vở giấy rồi đưa vào khung chụp để cô AI kiểm tra!",
+                    "expected_expression": "47 + 28",
+                },
+            ),
+        ]
+        created_acts = []
+        for kc_id, l_id, title, ttype, payload_json in act_specs:
+            a = Activity(
+                kc_id=kc_id,
+                textbook_lesson_id=l_id,
+                title=title,
+                template_type=ttype,
+                difficulty_level=1,
+                payload_json=payload_json,
+                status="published",
+                created_by_ai=False,
+            )
+            db.add(a)
+            created_acts.append(a)
+        await db.flush()
+
+        # Sample Assignment for 3A1
+        db.add(
+            Assignment(
+                class_id=ctx0["classes"]["3A1"].id,
+                teacher_id=ctx0["staff"]["GV001"].id,
+                title="Bài tập tuần 1 — Kết nối tri thức Lớp 3",
+                description="Hoàn thành 4 hoạt động tương tác Toán & Tiếng Việt.",
+                activity_ids_json=[str(a.id) for a in created_acts[:6]],
+                status="active",
+            )
+        )
+
+    # 7. Sample Lesson Plan CV 2345 (pending_review for Tổ trưởng demo)
+    existing_lp = (await db.execute(select(LessonPlan))).scalars().first()
+    if existing_lp is None:
+        db.add(
+            LessonPlan(
+                teacher_id=ctx0["staff"]["GV001"].id,
+                textbook_lesson_id=lesson_math.id if lesson_math else None,
+                title="Giáo án CV 2345: Bảng nhân 6 (Lớp 3A1)",
+                cv2345_sections_json={
+                    "title": "Giáo án CV 2345: Bảng nhân 6",
+                    "yeu_cau_can_dat": "Học sinh thuộc bảng nhân 6 và vận dụng giải toán thực tế.",
+                    "do_dung_day_hoc": "SGK Kết nối tri thức Toán 3, thẻ số, Camera AI.",
+                    "hoat_dong": [
+                        {"ten": "1. Khởi động", "muc_tieu": "Ôn bảng nhân 5", "cach_tien_hanh": "Trò chơi Camera đếm ngón tay."},
+                        {"ten": "2. Khám phá", "muc_tieu": "Lập bảng nhân 6", "cach_tien_hanh": "Thảo luận nhóm đôi."},
+                        {"ten": "3. Luyện tập", "muc_tieu": "Làm bài tập 1-3", "cach_tien_hanh": "Thực hành trên máy."},
+                        {"ten": "4. Vận dụng", "muc_tieu": "Giao bài về nhà", "cach_tien_hanh": "Luyện trên Kid Mode."},
+                    ],
+                },
+                ai_generated=True,
+                review_status="pending_review",
+            )
+        )
+
+    # 8. Sample Timetable for 3A1 & School Calendar
+    existing_tt = (await db.execute(select(TimetableSlot))).scalars().first()
+    if existing_tt is None:
+        cls_3a1 = ctx0["classes"]["3A1"]
+        gvcn = ctx0["staff"]["GV001"]
+        gvbm = ctx0["staff"]["GV002"]
+        slots = [
+            (2, 1, "TOAN", gvcn.id),
+            (2, 2, "TIENG_VIET", gvcn.id),
+            (2, 3, "TIENG_ANH", gvbm.id),
+            (3, 1, "TOAN", gvcn.id),
+            (3, 2, "TNXH", gvcn.id),
+            (4, 1, "TIENG_VIET", gvcn.id),
+            (4, 2, "TIENG_ANH", gvbm.id),
+            (5, 1, "TOAN", gvcn.id),
+            (6, 1, "DAO_DUC", gvcn.id),
+        ]
+        for dow, period, scode, tid in slots:
+            db.add(
+                TimetableSlot(
+                    class_id=cls_3a1.id,
+                    subject_id=subj_by_code[scode].id,
+                    teacher_id=tid,
+                    day_of_week=dow,
+                    period_number=period,
+                    room_name="P.301",
+                )
+            )
+        db.add(
+            SchoolCalendarEvent(
+                academic_year_id=ctx0["academic_year"].id,
+                title="Kiểm tra giữa học kỳ I (Khối 1–5)",
+                event_type="periodic_exam",
+                start_at=datetime.now(timezone.utc) + timedelta(days=14),
+                end_at=datetime.now(timezone.utc) + timedelta(days=16),
+                target_scope="school",
+                description="Kiểm tra định kỳ môn Toán & Tiếng Việt theo Thông tư 27.",
+            )
+        )
+
+    # 9. Initial Mastery & Behavior Stars for 3A1 students so BKT & Digest work immediately
+    existing_m = (await db.execute(select(StudentMastery))).scalars().first()
+    if existing_m is None:
+        hs1 = ctx0["students"]["HS001"]
+        hs2 = ctx0["students"]["HS002"]
+        hs4 = ctx0["students"]["HS004"]
+        hs5 = ctx0["students"]["HS005"]
+        db.add_all(
+            [
+                StudentMastery(student_id=hs1.id, kc_id=kc_by_code["TOAN_3_MUL_6"].id, p_mastery=0.86, attempts_count=4, consecutive_correct=3, tt27_level="T", top_error_codes_json={}),
+                StudentMastery(student_id=hs1.id, kc_id=kc_by_code["TOAN_3_ADD_SUB"].id, p_mastery=0.58, attempts_count=3, consecutive_correct=0, tt27_level="H", top_error_codes_json={"forgot_carry": 2}),
+                StudentMastery(student_id=hs2.id, kc_id=kc_by_code["TOAN_3_ADD_SUB"].id, p_mastery=0.41, attempts_count=3, consecutive_correct=0, tt27_level="C", top_error_codes_json={"forgot_carry": 2}),
+                StudentMastery(student_id=hs4.id, kc_id=kc_by_code["TOAN_3_MUL_6"].id, p_mastery=0.91, attempts_count=5, consecutive_correct=4, tt27_level="T", top_error_codes_json={}),
+                StudentMastery(student_id=hs5.id, kc_id=kc_by_code["TV_3_READING"].id, p_mastery=0.72, attempts_count=2, consecutive_correct=1, tt27_level="H", top_error_codes_json={}),
+            ]
+        )
+        db.add(
+            BehaviorRecord(
+                student_id=hs1.id,
+                class_id=ctx0["classes"]["3A1"].id,
+                record_type="star_reward",
+                quality_tag="cham_chi",
+                points=5,
+                title="Học tốt và tích cực phát biểu tuần 1",
+            )
+        )
+        db.add(
+            AttendanceRecord(
+                student_id=hs1.id,
+                class_id=ctx0["classes"]["3A1"].id,
+                attendance_date=date.today(),
+                session="morning",
+                status="present",
+                check_in_method="one_tap",
+                meal_registered=True,
+            )
+        )
+
+    await db.commit()
+    return {
+        "subjects": subj_by_code,
+        "kcs": kc_by_code,
+    }
+
+
 async def run_seed() -> None:
     factory = get_session_factory()
     async with factory() as session:
-        await seed_phase0(session)
+        ctx0 = await seed_phase0(session)
+        await seed_phase1(session, ctx0)
     await close_engine()
 
 
