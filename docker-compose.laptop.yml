@@ -1,0 +1,35 @@
+services:
+  postgres:
+    mem_limit: 512m
+    cpus: "1.0"
+
+  redis:
+    mem_limit: 128m
+    cpus: "0.25"
+
+  backend:
+    mem_limit: 800m
+    cpus: "1.5"
+    environment:
+      ORT_INTRA_OP_NUM_THREADS: "2"
+      OMP_NUM_THREADS: "2"
+
+  worker:
+    mem_limit: 512m
+    cpus: "1.0"
+    environment:
+      ORT_INTRA_OP_NUM_THREADS: "2"
+      OMP_NUM_THREADS: "2"
+
+  frontend:
+    mem_limit: 384m
+    cpus: "0.75"
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    mem_limit: 96m
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN:-missing-token}
+    depends_on:
+      - frontend
+      - backend

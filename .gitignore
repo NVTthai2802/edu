@@ -1,0 +1,38 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Node / Next.js
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# Local storage & logs
+storage/
+backups/
+*.log
+.DS_Store
+
+# Keep ONNX models & self-hosted MediaPipe runtime tracked
+!backend/models_store/*.onnx
+!backend/models_store/*.onnx.data
+!backend/models_store/*.txt
+!backend/models_store/README.md
+!frontend/public/mediapipe/

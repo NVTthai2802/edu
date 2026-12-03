@@ -1,0 +1,11 @@
+[project]
+name = "edu-primary-backend"
+version = "0.1.0"
+description = "Hệ thống Quản trị Trường Tiểu học (ERP + LMS) Tích hợp AI Lai"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+testpaths = ["tests"]
+pythonpath = ["."]

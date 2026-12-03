@@ -1,0 +1,24 @@
+{
+  "name": "EduPrimary AI — Quản Trị Trường Tiểu Học & LMS",
+  "short_name": "EduPrimary",
+  "description": "Hệ thống Quản trị Trường Tiểu học (ERP + LMS) tích hợp AI Lai tự chủ cho Giáo viên, Phụ huynh và Học sinh Lớp 1–5.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#1d4ed8",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

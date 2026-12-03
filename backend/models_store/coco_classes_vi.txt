@@ -1,0 +1,80 @@
+0: Người
+1: Xe đạp
+2: Ô tô
+3: Xe máy
+4: Máy bay
+5: Xe buýt
+6: Tàu hỏa
+7: Xe tải
+8: Thuyền
+9: Đèn giao thông
+10: Trụ cứu hỏa
+11: Biển báo dừng
+12: Đồng hồ đỗ xe
+13: Ghế dài
+14: Con chim
+15: Con mèo
+16: Con chó
+17: Con ngựa
+18: Con cừu
+19: Con bò
+20: Con voi
+21: Con gấu
+22: Ngựa vằn
+23: Hươu cao cổ
+24: Ba lô
+25: Cái ô
+26: Túi xách
+27: Cà vạt
+28: Va li
+29: Đĩa bay
+30: Ván trượt tuyết
+31: Ván lướt tuyết
+32: Quả bóng
+33: Cánh diều
+34: Gậy bóng chày
+35: Găng tay bóng chày
+36: Ván trượt
+37: Ván lướt sóng
+38: Vợt tennis
+39: Cái chai
+40: Ly rượu
+41: Cái cốc
+42: Cái nĩa
+43: Con dao
+44: Cái thìa
+45: Cái bát
+46: Quả chuối
+47: Quả táo
+48: Bánh sandwich
+49: Quả cam
+50: Bông cải xanh
+51: Củ cà rốt
+52: Xúc xích kẹp bánh mì
+53: Bánh pizza
+54: Bánh vòng donut
+55: Bánh kem
+56: Cái ghế
+57: Ghế sô pha
+58: Chậu cây
+59: Cái giường
+60: Bàn ăn
+61: Nhà vệ sinh
+62: Ti vi
+63: Máy tính xách tay
+64: Chuột máy tính
+65: Điều khiển từ xa
+66: Bàn phím
+67: Điện thoại di động
+68: Lò vi sóng
+69: Lò nướng
+70: Máy nướng bánh mì
+71: Bồn rửa
+72: Tủ lạnh
+73: Quyển sách
+74: Đồng hồ
+75: Bình hoa
+76: Cái kéo
+77: Gấu bông
+78: Máy sấy tóc
+79: Bàn chải đánh răng

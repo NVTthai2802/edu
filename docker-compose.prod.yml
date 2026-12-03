@@ -1,0 +1,70 @@
+services:
+  postgres:
+    mem_limit: 2048m
+    cpus: "2.0"
+
+  redis:
+    mem_limit: 512m
+    cpus: "0.5"
+
+  backend:
+    mem_limit: 2048m
+    cpus: "2.0"
+    environment:
+      APP_ENV: production
+      ORT_INTRA_OP_NUM_THREADS: "2"
+      OMP_NUM_THREADS: "2"
+
+  worker:
+    mem_limit: 1024m
+    cpus: "1.0"
+    environment:
+      APP_ENV: production
+
+  frontend:
+    mem_limit: 768m
+    cpus: "1.0"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    mem_limit: 128m
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - frontend
+      - backend
+
+  pg-backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    mem_limit: 128m
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      POSTGRES_HOST: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:-school_ai_dev_password}
+    volumes:
+      - ./infra/backup/pg_backup.sh:/usr/local/bin/pg_backup.sh:ro
+      - backup_data:/backups
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        echo "0 2 * * * /bin/sh /usr/local/bin/pg_backup.sh >> /var/log/pg_backup.log 2>&1" | crontab -
+        crond -f -l 2
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  caddy_data:
+  caddy_config:
+  backup_data:
