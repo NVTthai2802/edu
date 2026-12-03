@@ -95,11 +95,16 @@ export default function LoginPage() {
               </Button>
             </form>
 
-            <div className="border-t border-slate-100 pt-4">
-              <Link href="/qr-login">
+            <div className="space-y-2 border-t border-slate-100 pt-4">
+              <Link href="/qr-login" className="block">
                 <Button variant="outline" className="w-full">
                   <QrCode className="h-4 w-4" />
                   Học sinh đăng nhập bằng Thẻ QR
+                </Button>
+              </Link>
+              <Link href="/admissions/apply" className="block">
+                <Button variant="ghost" className="w-full text-blue-700">
+                  Cổng Tuyển sinh Lớp 1 trực tuyến →
                 </Button>
               </Link>
             </div>

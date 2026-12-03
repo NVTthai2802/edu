@@ -31,12 +31,21 @@ from app.modules.iam.models import (
     UserRole,
 )
 from app.modules.learning.models import Assignment, GradingScheme, StudentMastery
+from app.modules.orders_inventory.models import (
+    InventoryItem,
+    Order,
+    OrderItem,
+    StockMovement,
+    Warehouse,
+)
 from app.modules.organization.models import (
     AcademicYear,
     ClassEnrollment,
     ClassTeacherAssignment,
     SchoolClass,
 )
+from app.modules.school_ops.admissions_models import AdmissionApplication, AdmissionCampaign
+from app.modules.school_ops.hr_models import StaffTimesheet, TeachingPeriodLog
 from app.modules.school_ops.timetable_models import SchoolCalendarEvent, TimetableSlot
 
 
@@ -876,12 +885,185 @@ async def seed_phase2(db: AsyncSession, ctx0: dict) -> None:
     await db.commit()
 
 
+async def seed_phase3(db: AsyncSession, ctx0: dict) -> None:
+    # 1. Warehouses & Inventory Items + immutable StockMovement opening ledger
+    existing_wh = (
+        await db.execute(select(Warehouse).where(Warehouse.code == "KHO_DONGPHUC_SGK"))
+    ).scalar_one_or_none()
+    if existing_wh is None:
+        bk = ctx0["staff"]["BK001"]
+        yt = ctx0["staff"]["YT001"]
+        wh_kitchen = Warehouse(
+            code="KHO_BEP",
+            name="Kho Bếp ăn Bán trú",
+            warehouse_type="kitchen",
+            manager_staff_id=bk.id,
+        )
+        wh_uniform = Warehouse(
+            code="KHO_DONGPHUC_SGK",
+            name="Kho Đồng phục, SGK & Học cụ",
+            warehouse_type="uniform_books",
+            manager_staff_id=bk.id,
+        )
+        wh_med = Warehouse(
+            code="KHO_YTE",
+            name="Kho Vật tư Y tế học đường",
+            warehouse_type="medical_supplies",
+            manager_staff_id=yt.id,
+        )
+        db.add_all([wh_kitchen, wh_uniform, wh_med])
+        await db.flush()
+
+        seed_items = [
+            (wh_uniform.id, "DP_AO_3", "Áo đồng phục Tiểu học (Size M)", "uniform", "chiếc", 10, 145000, True, 25),
+            (wh_uniform.id, "SGK_KNTT_3", "Bộ SGK Kết nối tri thức Lớp 3", "books", "bộ", 10, 240000, True, 20),
+            (wh_uniform.id, "VO_OL_10", "Lốc 10 vở ô li Tiểu học 96 trang", "supplies", "lốc", 20, 85000, True, 60),
+            (wh_kitchen.id, "GAO_ST25", "Gạo ST25 Bếp ăn Bán trú", "food", "kg", 50, 32000, False, 200),
+            (wh_med.id, "BANG_CA_NHAN", "Hộp băng gạc y tế vô trùng", "medical", "hộp", 15, 45000, False, 10),
+        ]
+        items_by_sku: dict[str, InventoryItem] = {}
+        for wh_id, sku, name, cat, unit, min_lvl, price, orderable, init_qty in seed_items:
+            it = InventoryItem(
+                warehouse_id=wh_id,
+                sku=sku,
+                name=name,
+                category=cat,
+                unit=unit,
+                min_stock_level=min_lvl,
+                unit_price_vnd=price,
+                is_orderable=orderable,
+            )
+            db.add(it)
+            await db.flush()
+            items_by_sku[sku] = it
+            db.add(
+                StockMovement(
+                    warehouse_id=wh_id,
+                    item_id=it.id,
+                    movement_type="in",
+                    quantity=init_qty,
+                    unit_cost_vnd=price,
+                    reason="Tồn đầu kỳ khởi tạo hệ thống",
+                    created_by_user_id=bk.user_id,
+                )
+            )
+
+        existing_order = (await db.execute(select(Order))).scalars().first()
+        if existing_order is None:
+            hs1 = ctx0["students"]["HS001"]
+            parent = ctx0["parent"]
+            ao = items_by_sku["DP_AO_3"]
+            ord_row = Order(
+                order_code="ORD-SEED001",
+                student_id=hs1.id,
+                placed_by_user_id=parent.user_id,
+                order_type="uniform",
+                status="pending",
+                notes="Đăng ký thêm áo đồng phục đầu năm học",
+            )
+            db.add(ord_row)
+            await db.flush()
+            db.add(
+                OrderItem(
+                    order_id=ord_row.id,
+                    inventory_item_id=ao.id,
+                    quantity=1,
+                    size_or_variant="Size M",
+                    unit_price_vnd=ao.unit_price_vnd,
+                )
+            )
+
+    # 2. Grade 1 Admission Campaign + 2 Applications
+    existing_camp = (await db.execute(select(AdmissionCampaign))).scalars().first()
+    if existing_camp is None:
+        camp = AdmissionCampaign(
+            academic_year_id=ctx0["academic_year"].id,
+            title="Tuyển sinh Lớp 1 Năm học 2026–2027",
+            target_grade_level=1,
+            quota=120,
+            opens_at=date(2026, 4, 1),
+            closes_at=date(2026, 7, 15),
+            status="open",
+        )
+        db.add(camp)
+        await db.flush()
+        db.add_all(
+            [
+                AdmissionApplication(
+                    campaign_id=camp.id,
+                    applicant_name="Trần Gia Hưng",
+                    dob=date(2020, 3, 18),
+                    gender="male",
+                    parent_name="Trần Văn Nam",
+                    parent_phone="0912345678",
+                    parent_email="nam.tran@example.com",
+                    application_type="grade_1",
+                    status="submitted",
+                ),
+                AdmissionApplication(
+                    campaign_id=camp.id,
+                    applicant_name="Lê Thảo Vy",
+                    dob=date(2020, 6, 22),
+                    gender="female",
+                    parent_name="Lê Thị Hương",
+                    parent_phone="0987654321",
+                    parent_email="huong.le@example.com",
+                    application_type="grade_1",
+                    exam_room="P.101",
+                    exam_seat=1,
+                    exam_score=9.5,
+                    status="passed",
+                ),
+            ]
+        )
+
+    # 3. StaffTimesheet & TeachingPeriodLog sample entries
+    existing_ts = (await db.execute(select(StaffTimesheet))).scalars().first()
+    if existing_ts is None:
+        today = date.today()
+        now_utc = datetime.now(timezone.utc)
+        for code in ("GV001", "GV002", "BK001", "CB001"):
+            st = ctx0["staff"][code]
+            db.add(
+                StaffTimesheet(
+                    staff_id=st.id,
+                    work_date=today,
+                    check_in_at=now_utc - timedelta(hours=3),
+                    status="present",
+                    note="Chấm công đầu ngày",
+                )
+            )
+        slots = (await db.execute(select(TimetableSlot))).scalars().all()
+        first_day_of_month = date(today.year, today.month, 1)
+        for offset in range(7):
+            d = first_day_of_month + timedelta(days=offset)
+            if d.weekday() <= 5:
+                dow = d.weekday() + 2
+                for s in slots:
+                    if s.day_of_week == dow:
+                        db.add(
+                            TeachingPeriodLog(
+                                teacher_id=s.teacher_id,
+                                class_id=s.class_id,
+                                subject_id=s.subject_id,
+                                timetable_slot_id=s.id,
+                                taught_date=d,
+                                periods_count=1,
+                                status="taught",
+                                note="Đồng bộ khởi tạo TKB Mod 11",
+                            )
+                        )
+
+    await db.commit()
+
+
 async def run_seed() -> None:
     factory = get_session_factory()
     async with factory() as session:
         ctx0 = await seed_phase0(session)
         await seed_phase1(session, ctx0)
         await seed_phase2(session, ctx0)
+        await seed_phase3(session, ctx0)
     await close_engine()
 
 

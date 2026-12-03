@@ -22,10 +22,15 @@ const STATUS_MAP: Record<
   H: { label: "Hoàn thành (H)", tone: "primary" },
   C: { label: "Chưa hoàn thành (C)", tone: "danger" },
   open: { label: "Mới tiếp nhận", tone: "warning" },
+  closed: { label: "Đã đóng", tone: "neutral" },
   in_progress: { label: "Đang xử lý", tone: "primary" },
   resolved: { label: "Đã giải quyết", tone: "success" },
+  submitted: { label: "Mới nộp hồ sơ", tone: "warning" },
+  exam_scheduled: { label: "Đã xếp phòng thi", tone: "primary" },
   passed: { label: "Trúng tuyển", tone: "success" },
   enrolled: { label: "Đã nhập học", tone: "primary" },
+  leave: { label: "Nghỉ phép", tone: "primary" },
+  absent: { label: "Vắng mặt", tone: "danger" },
 };
 
 export function StatusBadge({ status }: { status: string }) {

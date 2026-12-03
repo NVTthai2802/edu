@@ -32,6 +32,11 @@ export default function HomePage() {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <Link href="/admissions/apply">
+              <Button variant="ghost" size="sm">
+                Nộp hồ sơ Tuyển sinh
+              </Button>
+            </Link>
             <Link href="/qr-login">
               <Button variant="outline" size="sm">
                 <QrCode className="h-4 w-4" />
@@ -72,6 +77,11 @@ export default function HomePage() {
               <Button size="lg" variant="outline">
                 <QrCode className="h-4 w-4" />
                 Học sinh quét thẻ QR
+              </Button>
+            </Link>
+            <Link href="/admissions/apply">
+              <Button size="lg" variant="outline">
+                Đăng ký Tuyển sinh Lớp 1
               </Button>
             </Link>
           </div>

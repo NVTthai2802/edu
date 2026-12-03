@@ -14,9 +14,13 @@ from app.modules.communication.notifications_router import router as notificatio
 from app.modules.communication.router import router as communication_router
 from app.modules.communication.ws import ws_router
 from app.modules.curriculum.router import router as curriculum_router
+from app.modules.future_stubs.router import router as future_stubs_router
 from app.modules.iam.router import router as iam_router
 from app.modules.learning.router import router as learning_router
+from app.modules.orders_inventory.router import router as orders_inventory_router
 from app.modules.organization.router import router as organization_router
+from app.modules.school_ops.admissions_router import router as admissions_router
+from app.modules.school_ops.hr_router import router as hr_router
 from app.modules.school_ops.router import router as school_ops_router
 from app.modules.school_ops.timetable_router import router as timetable_router
 
@@ -33,7 +37,7 @@ def create_app() -> FastAPI:
     settings = get_settings()
     app = FastAPI(
         title=settings.app_name,
-        version="0.3.0",
+        version="1.0.0",
         description="Hệ Thống Quản Trị Trường Tiểu Học (ERP + LMS) Tích Hợp AI Lai",
         lifespan=lifespan,
     )
@@ -60,6 +64,10 @@ def create_app() -> FastAPI:
     app.include_router(campus_router)
     app.include_router(communication_router)
     app.include_router(school_ops_router)
+    app.include_router(admissions_router)
+    app.include_router(hr_router)
+    app.include_router(orders_inventory_router)
+    app.include_router(future_stubs_router)
     app.include_router(ws_router)
     app.include_router(ai_router)
     return app

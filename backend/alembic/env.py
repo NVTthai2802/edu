@@ -22,6 +22,10 @@ from app.modules.ai import models as _ai_models  # noqa: F401
 from app.modules.campus_services import models as _campus_models  # noqa: F401
 from app.modules.communication import models as _comm_models  # noqa: F401
 from app.modules.school_ops import models as _ops_models  # noqa: F401
+from app.modules.school_ops import admissions_models as _adm_models  # noqa: F401
+from app.modules.school_ops import hr_models as _hr_models  # noqa: F401
+from app.modules.orders_inventory import models as _inv_models  # noqa: F401
+from app.modules.future_stubs import models as _future_models  # noqa: F401
 
 config = context.config
 
