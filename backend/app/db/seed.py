@@ -676,11 +676,212 @@ async def seed_phase1(db: AsyncSession, ctx0: dict) -> dict:
     }
 
 
+async def seed_phase2(db: AsyncSession, ctx0: dict) -> None:
+    from app.modules.campus_services.models import (
+        HealthCampaign,
+        MealMenu,
+        MealMenuItem,
+        StudentHealthProfile,
+    )
+    from app.modules.communication.models import (
+        Conversation,
+        ConversationParticipant,
+        Message,
+        NewsPost,
+        Survey,
+    )
+    from app.modules.school_ops.models import Club, InternalTask, SchoolEvent
+
+    today = date.today()
+    menu = (await db.execute(select(MealMenu).where(MealMenu.menu_date == today))).scalar_one_or_none()
+    if menu is None:
+        menu = MealMenu(
+            menu_date=today,
+            week_label="Tuần 1",
+            title=f"Thực đơn bán trú ngày {today.strftime('%d/%m/%Y')}",
+            status="published",
+            nutrition_summary_json={"total_calories_kcal": 1150, "dishes_count": 3},
+        )
+        db.add(menu)
+        await db.flush()
+        db.add_all(
+            [
+                MealMenuItem(
+                    menu_id=menu.id,
+                    meal_slot="breakfast",
+                    dish_name="Cháo thịt bằm cà rốt",
+                    calories_kcal=320,
+                    ingredients="Gạo tẻ, thịt nạc vai, cà rốt",
+                    allergen_tags=[],
+                ),
+                MealMenuItem(
+                    menu_id=menu.id,
+                    meal_slot="lunch",
+                    dish_name="Tôm rim lạc (đậu phộng) & Canh bí xanh",
+                    calories_kcal=580,
+                    ingredients="Tôm tươi, đậu phộng rang, bí xanh",
+                    allergen_tags=["đậu phộng", "tôm"],
+                ),
+                MealMenuItem(
+                    menu_id=menu.id,
+                    meal_slot="snack",
+                    dish_name="Sữa chua hoa quả",
+                    calories_kcal=250,
+                    ingredients="Sữa chua ít đường, xoài",
+                    allergen_tags=["sữa"],
+                ),
+            ]
+        )
+
+    hs1 = ctx0["students"]["HS001"]
+    hp1 = (
+        await db.execute(select(StudentHealthProfile).where(StudentHealthProfile.student_id == hs1.id))
+    ).scalar_one_or_none()
+    if hp1 is None:
+        db.add(
+            StudentHealthProfile(
+                student_id=hs1.id,
+                height_cm=131.5,
+                weight_kg=28.0,
+                blood_type="O+",
+                allergies_json=["đậu phộng"],
+                chronic_conditions="Không",
+                emergency_contact_name="Nguyễn Văn Minh",
+                emergency_contact_phone="0912345678",
+                last_checkup_at=today,
+            )
+        )
+
+    existing_camp = (await db.execute(select(HealthCampaign))).scalars().first()
+    if existing_camp is None:
+        db.add(
+            HealthCampaign(
+                academic_year_id=ctx0["academic_year"].id,
+                title="Khám sức khỏe tổng quát Đầu năm học 2026–2027",
+                campaign_type="periodic_checkup",
+                scheduled_date=today + timedelta(days=10),
+                notes="Đo chiều cao, cân nặng, thị lực và răng hàm mặt toàn trường.",
+            )
+        )
+
+    # Conversation between GVCN 3A1 and Parent 1
+    existing_conv = (await db.execute(select(Conversation))).scalars().first()
+    if existing_conv is None:
+        gvcn = ctx0["staff"]["GV001"]
+        parent = ctx0["parent"]
+        conv = Conversation(
+            class_id=ctx0["classes"]["3A1"].id,
+            title="Trao đổi GVCN 3A1 — Phụ huynh Nguyễn Minh An",
+            conversation_type="parent_teacher",
+        )
+        db.add(conv)
+        await db.flush()
+        db.add(ConversationParticipant(conversation_id=conv.id, user_id=gvcn.user_id))
+        db.add(ConversationParticipant(conversation_id=conv.id, user_id=parent.user_id))
+        db.add(
+            Message(
+                conversation_id=conv.id,
+                sender_user_id=gvcn.user_id,
+                body="Chào phụ huynh bé Minh An, tuần này con học rất tiến bộ môn Toán!",
+            )
+        )
+
+    # News post & Survey
+    existing_news = (await db.execute(select(NewsPost))).scalars().first()
+    if existing_news is None:
+        admin_sp = ctx0["staff"]["BGH001"]
+        db.add(
+            NewsPost(
+                title="Thông báo Khai giảng & Triển khai Học bạ điện tử",
+                summary="Nhà trường chính thức áp dụng Sổ liên lạc điện tử và AI hỗ trợ học tập.",
+                content="Kính gửi Quý phụ huynh, năm học mới 2026–2027 nhà trường triển khai hệ thống EduPrimary AI giúp phụ huynh theo dõi điểm danh, thực đơn bán trú và lộ trình ôn tập của con hằng tuần.",
+                scope="school",
+                author_user_id=admin_sp.user_id,
+            )
+        )
+
+    existing_survey = (await db.execute(select(Survey))).scalars().first()
+    if existing_survey is None:
+        db.add(
+            Survey(
+                title="Khảo sát Chất lượng Bữa ăn Bán trú Tháng 9",
+                description="Ý kiến đánh giá của Quý phụ huynh giúp bếp ăn cải thiện thực đơn cho học sinh.",
+                target_audience="parents",
+                questions_json=[
+                    {
+                        "id": "q1",
+                        "prompt": "Phụ huynh đánh giá mức độ hài lòng về thực đơn bán trú hiện tại?",
+                        "options": ["Rất hài lòng", "Hài lòng", "Cần cải thiện"],
+                    },
+                    {
+                        "id": "q2",
+                        "prompt": "Bé thích món nào nhất trong tuần?",
+                        "options": ["Cơm thịt/cá", "Món nước (phở/bún)", "Hoa quả & sữa"],
+                    },
+                ],
+                status="active",
+            )
+        )
+
+    # Clubs, Event, Task
+    existing_clubs = (await db.execute(select(Club))).scalars().first()
+    if existing_clubs is None:
+        gvbm = ctx0["staff"]["GV002"]
+        for cname, cat, sched in [
+            ("CLB Cờ vua Tiểu học", "the_thao", "Thứ 3 & Thứ 5 (16:15 - 17:15)"),
+            ("CLB Robotics & Lập trình Scratch", "stem", "Thứ 4 (16:15 - 17:30)"),
+            ("CLB Mỹ thuật sáng tạo", "nghe_thuat", "Thứ 6 (16:15 - 17:15)"),
+            ("CLB Bóng đá nhí", "the_thao", "Thứ 7 (08:30 - 10:00)"),
+        ]:
+            db.add(
+                Club(
+                    academic_year_id=ctx0["academic_year"].id,
+                    name=cname,
+                    category=cat,
+                    coach_staff_id=gvbm.id,
+                    schedule_text=sched,
+                    max_capacity=25,
+                )
+            )
+
+    existing_ev = (await db.execute(select(SchoolEvent))).scalars().first()
+    if existing_ev is None:
+        db.add(
+            SchoolEvent(
+                academic_year_id=ctx0["academic_year"].id,
+                title="Tham quan Bảo tàng Dân tộc học (Khối 3)",
+                description="Hoạt động trải nghiệm ngoại khóa môn Tự nhiên & Xã hội.",
+                event_date=datetime.now(timezone.utc) + timedelta(days=20),
+                location="Bảo tàng Dân tộc học, Hà Nội",
+                requires_parent_consent=True,
+                target_grade_levels_json=[3],
+            )
+        )
+
+    existing_task = (await db.execute(select(InternalTask))).scalars().first()
+    if existing_task is None:
+        db.add(
+            InternalTask(
+                title="Hoàn thiện duyệt giáo án Tuần 2 Tổ Khối 3",
+                description="Tổ trưởng kiểm tra đủ 4 hoạt động CV 2345 trước thứ Sáu.",
+                assigned_by_user_id=ctx0["staff"]["BGH001"].user_id,
+                assigned_to_user_id=ctx0["staff"]["GV000"].user_id,
+                department="to_chuyen_mon",
+                due_at=datetime.now(timezone.utc) + timedelta(days=5),
+                progress_percent=40,
+                status="in_progress",
+            )
+        )
+
+    await db.commit()
+
+
 async def run_seed() -> None:
     factory = get_session_factory()
     async with factory() as session:
         ctx0 = await seed_phase0(session)
         await seed_phase1(session, ctx0)
+        await seed_phase2(session, ctx0)
     await close_engine()
 
 

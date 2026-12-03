@@ -55,6 +55,14 @@ const ADMIN_NAV: NavItem[] = [
   { href: "/admin/curriculum", label: "Khung SGK & Bài tập (Mod 6)", icon: Sparkles, permission: "curriculum:read" },
   { href: "/admin/lesson-plans", label: "Duyệt Giáo án (Mod 26)", icon: FileCheck, permission: "lesson_plans:read" },
   { href: "/admin/timetables", label: "Thời khóa biểu (Mod 11)", icon: Calendar, permission: "timetable:read" },
+  { href: "/admin/menus", label: "Thực đơn & Dị ứng (Mod 9)", icon: Utensils, permission: "menus:read" },
+  { href: "/admin/medical", label: "Y tế học đường (Mod 16)", icon: HeartPulse, permission: "medical:read" },
+  { href: "/admin/tasks", label: "Giao việc nội bộ (Mod 10)", icon: CheckSquare, permission: "tasks:read" },
+  { href: "/admin/events", label: "Sự kiện & Dã ngoại (Mod 12)", icon: Calendar, permission: "events:read" },
+  { href: "/admin/surveys", label: "Khảo sát & Biểu đồ (Mod 18)", icon: BarChart3, permission: "surveys:read" },
+  { href: "/admin/clubs", label: "Câu lạc bộ (Mod 21)", icon: Award, permission: "clubs:read" },
+  { href: "/admin/news", label: "Tin tức & Kiểm duyệt (Mod 22)", icon: FileText, permission: "news:read" },
+  { href: "/admin/tickets", label: "Phiếu hỗ trợ (Mod 22)", icon: MessageSquare, permission: "tickets:read" },
   { href: "/admin/notifications", label: "Thông báo (Mod 15)", icon: Bell, permission: "notifications:broadcast" },
   { href: "/admin/reports", label: "Báo cáo & Cảnh báo (Mod 24)", icon: BarChart3, permission: "reports:read" },
   { href: "/admin/ai-quota", label: "Quota & Cache AI", icon: Cpu, permission: "ai:admin" },
@@ -71,12 +79,18 @@ const TEACHER_NAV: NavItem[] = [
   { href: "/teacher/lesson-plans", label: "Giáo án CV 2345 (Mod 26)", icon: FileText, permission: "lesson_plans:read" },
   { href: "/teacher/curriculum", label: "SGK & Giao bài (Mod 6)", icon: BookOpen, permission: "curriculum:read" },
   { href: "/teacher/timetable", label: "Thời khóa biểu (Mod 11)", icon: Calendar, permission: "timetable:read" },
+  { href: "/teacher/chat", label: "Chat Phụ huynh (Mod 22)", icon: MessageSquare, permission: "chat:use" },
+  { href: "/teacher/menus-allergy", label: "Thực đơn & Dị ứng (Mod 9)", icon: Utensils, permission: "menus:read" },
+  { href: "/teacher/tasks", label: "Công việc được giao (Mod 10)", icon: CheckSquare, permission: "tasks:read" },
 ];
 
 const PARENT_NAV: NavItem[] = [
   { href: "/parent", label: "Tổng quan & Bản tin 30s", icon: Home },
   { href: "/parent/progress", label: "Học tập, Sổ điểm & Plan BKT", icon: BarChart3 },
   { href: "/parent/attendance", label: "Điểm danh & Xin nghỉ phép", icon: CheckSquare },
+  { href: "/parent/menus-medical", label: "Thực đơn & Sổ Y tế", icon: HeartPulse },
+  { href: "/parent/chat", label: "Chat GVCN, Ticket & Tin tức", icon: MessageSquare },
+  { href: "/parent/activities", label: "Sự kiện, CLB & Khảo sát", icon: Award },
   { href: "/parent/settings", label: "PIN Kid Mode & Camera", icon: Lock },
 ];
 
@@ -85,6 +99,8 @@ const STUDENT_NAV: NavItem[] = [
   { href: "/student/ai-camera", label: "Luyện Camera AI (0đ)", icon: Camera },
   { href: "/student/badges", label: "Sao & Huy hiệu", icon: Award },
   { href: "/student/schedule", label: "Thời khóa biểu lớp", icon: Calendar },
+  { href: "/student/menu", label: "Thực đơn hôm nay", icon: Utensils },
+  { href: "/student/clubs", label: "Câu lạc bộ của bé", icon: Star },
 ];
 
 const ROLE_LABELS: Record<string, string> = {
