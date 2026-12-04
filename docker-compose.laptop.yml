@@ -1,34 +1,93 @@
+# Cấu hình tối ưu cho Laptop: Intel Core i3-6100U (2C/4T) | 8GB RAM | 128GB HDD
+# Tổng giới hạn RAM container: ~4.4 GB (chừa ~3.5 GB cho Ubuntu Server + Linux Page Cache giúp giảm đọc HDD)
+# Log Docker giới hạn tối đa 30MB/service (3 file x 10MB) để không làm đầy ổ 128GB.
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   postgres:
-    mem_limit: 512m
+    mem_limit: 1g
     cpus: "1.0"
+    logging: *default-logging
+    # Tinh chỉnh cho 8GB RAM + ổ cứng cơ 128GB HDD
+    command:
+      - "postgres"
+      - "-c"
+      - "shared_buffers=256MB"
+      - "-c"
+      - "effective_cache_size=2GB"
+      - "-c"
+      - "work_mem=8MB"
+      - "-c"
+      - "maintenance_work_mem=128MB"
+      - "-c"
+      - "checkpoint_completion_target=0.9"
+      - "-c"
+      - "max_wal_size=512MB"
+      - "-c"
+      - "min_wal_size=128MB"
+      - "-c"
+      - "random_page_cost=4.0"
+      - "-c"
+      - "effective_io_concurrency=2"
+      - "-c"
+      - "max_connections=60"
 
   redis:
-    mem_limit: 128m
+    mem_limit: 256m
     cpus: "0.25"
+    logging: *default-logging
+    # Ghi đĩa mỗi 1 giây (everysec) để giảm tải I/O trên HDD
+    command:
+      - "redis-server"
+      - "--appendonly"
+      - "yes"
+      - "--appendfsync"
+      - "everysec"
+      - "--maxmemory"
+      - "192mb"
+      - "--maxmemory-policy"
+      - "allkeys-lru"
 
   backend:
-    mem_limit: 800m
+    mem_limit: 1536m
     cpus: "1.5"
+    logging: *default-logging
     environment:
+      # i3-6100U có 2 nhân vật lý / 4 luồng: giới hạn 2 luồng cho ONNX để tránh nghẽn CPU
       ORT_INTRA_OP_NUM_THREADS: "2"
+      ORT_INTER_OP_NUM_THREADS: "1"
       OMP_NUM_THREADS: "2"
 
   worker:
-    mem_limit: 512m
+    mem_limit: 1g
     cpus: "1.0"
+    logging: *default-logging
     environment:
-      ORT_INTRA_OP_NUM_THREADS: "2"
-      OMP_NUM_THREADS: "2"
+      # Worker chạy nền giới hạn 1 luồng để không tranh CPU với API chính
+      ORT_INTRA_OP_NUM_THREADS: "1"
+      ORT_INTER_OP_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
 
   frontend:
-    mem_limit: 384m
+    mem_limit: 512m
     cpus: "0.75"
+    logging: *default-logging
+    environment:
+      NODE_OPTIONS: "--max-old-space-size=384"
 
   cloudflared:
     image: cloudflare/cloudflared:latest
     restart: unless-stopped
-    mem_limit: 96m
+    mem_limit: 128m
+    cpus: "0.25"
+    logging: *default-logging
+    profiles:
+      - tunnel
     command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN:-missing-token}
     depends_on:
       - frontend
